@@ -1,0 +1,64 @@
+# ImgCompress 1.0.0 TOS 7 Docker application (#980).
+# Bootcheck GREEN wave142 (chroot uid 65532, t1/t1r/t3, 40/40):
+# hidden_files/scripts-wave142/test_imgcompress_nonroot.sh.
+# Official upstream image (karimz1/imgcompress on Docker Hub),
+# version-pinned to the 1.0.0 tag for amd64 and arm64 (verified from the
+# Docker Hub API 2026-12-20: amd64 519,825,041 B, arm64 508,539,721 B,
+# index digest sha256:384c1a99c9ba20580bc09d2ef10f8ef9f38f4d07e58dd73c09efb5bb98047a47),
+# not latest. The image is bundled unmodified. ImgCompress is GPL-3.0
+# licensed (upstream LICENSE bundled verbatim as upstream-LICENSE.txt).
+# It is a self-hosted image processing toolbox: compression, format
+# conversion (70+ input formats incl. PSD/HEIC/RAW), PDF output, AI
+# background removal (rembg u2net, model pre-baked in the image) and AI
+# upscaling (Real-ESRGAN ONNX), all in one container, no external DB.
+# See research/terramaster-apps-980.md for the full verification.
+# Non-root (65532:65532). The stock image already runs as USER nonroot
+# (DHI nonroot user, uid/gid 65532 per the upstream Dockerfile comment
+# and COPY --chown=65532:65532); no wrapper or custom entrypoint is
+# needed. The stock entrypoint (dumb-init + python entrypoint.py)
+# writes runtime.json into the image-owned static_site/config dir and
+# starts granian on 0.0.0.0:5000. No chown/su/privileged-port step exists.
+# No volume is mounted: the app keeps uploads and its log only in the
+# container's /tmp (app.json temporary_storage.directory=/tmp,
+# max_age_seconds=172800; log /tmp/imgcompress-backend.log) and has no
+# persistent data by design, so there is no appdata writability (D18)
+# risk at all. Uploads listed in the storage-management UI are
+# transient and vanish when the container is recreated (disclosed in
+# .lang). No login, no default password, no account.
+# DISABLE_UPDATE_CHECK=true stops the browser asking api.github.com
+# for the latest release (update check is browser-side only; the
+# backend sends no telemetry and makes no external calls). NOTIFY_URL
+# is unset, so the notify feature stays off. SVG external resources
+# are rejected by the backend (data: URIs only).
+# MAX_UPLOAD_SIZE_MB=1024 caps uploads at 1 GB (upstream default is
+# 40960 = 40 GB, which could fill the disk on a NAS; upstream itself
+# recommends 1024 for a shared instance).
+# The runtime image has NO shell, so the healthcheck must be the exec
+# form ["CMD", "python", "/container/healthcheck.py"] (the image's own
+# HEALTHCHECK, same probe). curl / CMD-SHELL cannot work here.
+version: "3.8"
+
+services:
+  __APP_ID__:
+    image: karimz1/imgcompress:1.0.0
+    container_name: __APP_ID__
+    restart: unless-stopped
+    user: "65532:65532"
+    ports:
+      - "19595:5000"
+    environment:
+      - DISABLE_UPDATE_CHECK=true
+      - MAX_UPLOAD_SIZE_MB=1024
+      - DISABLE_LOGO=false
+      - DISABLE_STORAGE_MANAGEMENT=false
+    healthcheck:
+      test: ["CMD", "python", "/container/healthcheck.py"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+
+x-app-meta:
+  web:
+    port: 19595
+    protocol: http
